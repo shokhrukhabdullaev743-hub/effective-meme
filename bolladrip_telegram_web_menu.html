@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BOLLADRIP • Web Menu</title>
+  <style>
+    :root{--bg:#0b0b0b;--card:#141414;--text:#f5f5f5;--muted:#9a9a9a;--accent:#05c46b;--accent-2:#0fbcf9;--danger:#ff3b30;--border:#222;}
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial,sans-serif}
+    a{color:inherit}
+    .wrap{max-width:1200px;margin:0 auto;padding:16px 16px 96px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+    .brand{font-weight:800;letter-spacing:1px}
+    .tag{font-size:12px;color:var(--muted)}
+    .searchbar{display:flex;gap:8px;align-items:center;width:100%;max-width:560px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px 12px}
+    .searchbar input{flex:1;background:transparent;border:0;color:var(--text);outline:none;font-size:14px}
+    .pill{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--border);border-radius:999px;background:var(--card);cursor:pointer;font-size:13px;color:var(--muted)}
+    .pill.active{border-color:var(--accent);color:var(--text)}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:14px}
+    @media(min-width:720px){.grid{grid-template-columns:repeat(3,1fr)}}
+    @media(min-width:1024px){.grid{grid-template-columns:repeat(4,1fr)}}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+    .card img{width:100%;aspect-ratio:1/1;object-fit:cover;background:#111}
+    .card .info{padding:10px 12px;display:grid;gap:8px}
+    .title{font-weight:600}
+    .muted{color:var(--muted)}
+    .price{font-weight:700}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    select,button{border-radius:12px;border:1px solid var(--border);background:#1b1b1b;color:var(--text)}
+    select{padding:8px 10px;width:100%}
+    button{padding:10px 12px;font-weight:600;cursor:pointer}
+    .btn{background:linear-gradient(180deg,var(--accent),#04935a);border:none}
+    .btn.secondary{background:linear-gradient(180deg,var(--accent-2),#0a79b9)}
+    .btn.danger{background:linear-gradient(180deg,var(--danger),#b21b12)}
+
+    /* Cart */
+    .cartbar{position:fixed;inset:auto 0 0 0;background:rgba(10,10,10,.8);backdrop-filter:blur(8px);border-top:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;gap:12px}
+    .cartbar .badge{min-width:28px;height:28px;border-radius:999px;background:var(--accent);color:#000;font-weight:800;display:grid;place-items:center}
+    .cartlist{position:fixed;right:12px;bottom:76px;width:min(520px,92vw);max-height:70vh;overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px;display:none}
+    .cartitem{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px;border-bottom:1px dashed var(--border)}
+    .cartitem:last-child{border-bottom:0}
+    .cartitem img{width:56px;height:56px;border-radius:10px;object-fit:cover}
+    .qty{display:inline-flex;align-items:center;gap:8px}
+    .qty button{padding:6px 10px}
+    .subtotal{font-weight:800}
+    .empty{color:var(--muted);text-align:center;padding:24px}
+
+    .notice{margin-top:8px;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="brand">BOLLADRIP</div>
+        <div class="tag">web menu • fast checkout</div>
+      </div>
+      <div class="searchbar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M21 21l-4.35-4.35" stroke="#707070" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="11" r="7" stroke="#707070" stroke-width="2"/></svg>
+        <input id="q" placeholder="Search tee, hoodie, size…" />
+      </div>
+      <button id="cartBtn" class="pill" title="Cart"><span>🛒</span><span id="cartCount">0</span></button>
+    </header>
+
+    <div id="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 6px"></div>
+
+    <div id="grid" class="grid"></div>
+
+    <p class="notice">Tip: open this inside Telegram (bot menu) for a native experience. The Checkout button will open a secure Stripe link.</p>
+  </div>
+
+  <!-- Sticky Cart Bar -->
+  <div class="cartbar">
+    <div class="badge" id="cartBadge">0</div>
+    <div style="flex:1">
+      <div class="muted" id="cartSummary">Your cart is empty</div>
+    </div>
+    <button class="btn secondary" id="toggleCart">View Cart</button>
+    <button class="btn" id="checkout">Checkout</button>
+  </div>
+
+  <!-- Cart Drawer -->
+  <div class="cartlist" id="cartList"></div>
+
+  <script>
+    // === CONFIG ===
+    const N8N_CHECKOUT_URL = "https://<your-n8n-host>/webhook/checkout"; // set your n8n webhook
+    const CURRENCY = "usd";
+
+    // Try Telegram WebApp API
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.expand();
+      document.documentElement.style.setProperty('--bg', tg.themeParams?.bg_color || getComputedStyle(document.documentElement).getPropertyValue('--bg'));
+    }
+
+    // === SAMPLE DATA (replace with your API if you have one) ===
+    const PRODUCTS = [
+      {id:'sku-tee01', title:'Bolla Tee – Black', price_cents:2900, currency:CURRENCY, image_url:'https://images.unsplash.com/photo-1520975963321-24a90f9a81d8?q=80&w=600&auto=format&fit=crop', tags:['tee','black'], sizes:['S','M','L','XL']},
+      {id:'sku-tee02', title:'Bolla Tee – White', price_cents:2900, currency:CURRENCY, image_url:'https://images.unsplash.com/photo-1520975916090-3105956b5260?q=80&w=600&auto=format&fit=crop', tags:['tee','white'], sizes:['S','M','L','XL']},
+      {id:'sku-hood01', title:'Heavy Hoodie – Jet', price_cents:5900, currency:CURRENCY, image_url:'https://images.unsplash.com/photo-1548883354-94bcfe3214bd?q=80&w=600&auto=format&fit=crop', tags:['hoodie','black'], sizes:['S','M','L','XL']},
+      {id:'sku-cap01', title:'Logo Cap', price_cents:1900, currency:CURRENCY, image_url:'https://images.unsplash.com/photo-1556302331-2a7b5b4fcd5a?q=80&w=600&auto=format&fit=crop', tags:['cap'], sizes:['OS']},
+      {id:'sku-pants01', title:'Relaxed Sweatpants', price_cents:5200, currency:CURRENCY, image_url:'https://images.unsplash.com/photo-1520975594084-4a2a5dcf40f9?q=80&w=600&auto=format&fit=crop', tags:['pants'], sizes:['S','M','L','XL']}
+    ];
+
+    // === STATE ===
+    const state = { q:'', tag:'all', cart:[] };
+    const tags = ['all','tee','hoodie','pants','cap'];
+
+    // === HELPERS ===
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => [...document.querySelectorAll(sel)];
+    const money = c => (c/100).toLocaleString(undefined,{style:'currency',currency:CURRENCY});
+
+    function saveCart(){ localStorage.setItem('bd_cart', JSON.stringify(state.cart)); }
+    function loadCart(){ try{ state.cart = JSON.parse(localStorage.getItem('bd_cart')||'[]'); }catch(e){ state.cart=[] } }
+
+    // === RENDER FILTERS ===
+    function renderFilters(){
+      const el = $('#filters');
+      el.innerHTML = '';
+      tags.forEach(t => {
+        const b = document.createElement('button');
+        b.className = 'pill' + (state.tag===t ? ' active':'');
+        b.textContent = t;
+        b.onclick = ()=>{ state.tag = t; renderProducts(); highlightFilters(); };
+        el.appendChild(b);
+      });
+    }
+    function highlightFilters(){ $$('#filters .pill').forEach(b=>{ b.classList.toggle('active', b.textContent===state.tag); }); }
+
+    // === RENDER PRODUCTS ===
+    function matches(p){
+      const okTag = state.tag==='all' || p.tags.includes(state.tag);
+      const q = state.q.toLowerCase();
+      const okQ = !q || p.title.toLowerCase().includes(q) || p.tags.some(t=>t.includes(q));
+      return okTag && okQ;
+    }
+    function renderProducts(){
+      const grid = $('#grid');
+      const list = PRODUCTS.filter(matches);
+      grid.innerHTML = list.map(p=>{
+        const options = (p.sizes||['OS']).map(s=>`<option value="${s}">${s}</option>`).join('');
+        return `
+          <div class="card">
+            <img src="${p.image_url}" alt="${p.title}" loading="lazy" />
+            <div class="info">
+              <div class="title">${p.title}</div>
+              <div class="row"><span class="muted">${p.tags.join(' · ')}</span><span class="price">${money(p.price_cents)}</span></div>
+              <div class="row">
+                <select data-id="${p.id}" class="size">
+                  ${options}
+                </select>
+                <button class="btn" data-id="${p.id}">Add</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+      // wire buttons
+      $$('.card .btn').forEach(btn=>{
+        btn.onclick = ()=>{
+          const id = btn.getAttribute('data-id');
+          const size = btn.parentElement.querySelector('.size').value;
+          addToCart(id, size);
+        }
+      });
+    }
+
+    function addToCart(id,size){
+      const p = PRODUCTS.find(x=>x.id===id);
+      if(!p) return;
+      const key = id+"::"+size;
+      const line = state.cart.find(x=>x.key===key);
+      if(line){ line.qty+=1; }
+      else{ state.cart.push({ key, id, size, qty:1 }); }
+      saveCart();
+      updateCartUI();
+    }
+    function inc(key,delta){
+      const i = state.cart.find(x=>x.key===key);
+      if(!i) return;
+      i.qty += delta;
+      if(i.qty<=0) state.cart = state.cart.filter(x=>x!==i);
+      saveCart();
+      updateCartUI();
+    }
+
+    function cartTotal(){
+      return state.cart.reduce((sum,line)=>{
+        const p = PRODUCTS.find(x=>x.id===line.id); return sum + (p?p.price_cents:0)*line.qty;
+      },0);
+    }
+
+    function updateCartUI(){
+      const count = state.cart.reduce((n,i)=>n+i.qty,0);
+      $('#cartCount').textContent = String(count);
+      $('#cartBadge').textContent = String(count);
+      const total = cartTotal();
+      $('#cartSummary').textContent = count? `${count} item${count>1?'s':''} • ${money(total)}` : 'Your cart is empty';
+      renderCartList();
+    }
+
+    function renderCartList(){
+      const box = $('#cartList');
+      if(!state.cart.length){ box.innerHTML = `<div class="empty">No items yet.</div>`; return }
+      box.innerHTML = state.cart.map(line=>{
+        const p = PRODUCTS.find(x=>x.id===line.id);
+        return `<div class="cartitem">
+          <img src="${p.image_url}" alt="${p.title}" />
+          <div>
+            <div class="title">${p.title}</div>
+            <div class="muted">Size ${line.size} • ${money(p.price_cents)}</div>
+          </div>
+          <div class="qty">
+            <button onclick="inc('${line.key}',-1)">−</button>
+            <strong>${line.qty}</strong>
+            <button onclick="inc('${line.key}',1)">+</button>
+          </div>
+        </div>`;
+      }).join('') + `<div class="row" style="padding:8px 12px;justify-content:flex-end"><div class="subtotal">Subtotal: ${money(cartTotal())}</div></div>`;
+    }
+
+    // === CHECKOUT ===
+    async function checkout(){
+      if(!state.cart.length) { alert('Cart is empty'); return }
+      const items = state.cart.map(l=>({
+        id:l.id, size:l.size, qty:l.qty,
+        price_cents: (PRODUCTS.find(p=>p.id===l.id)||{}).price_cents
+      }));
+      const payload = { brand:'BOLLADRIP', currency:CURRENCY, items, source:'telegram_web_app', user: tg?.initDataUnsafe?.user || null };
+      try{
+        const res = await fetch(N8N_CHECKOUT_URL, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        const out = await res.json();
+        if(out && out.url){
+          if(tg && tg.openLink){ tg.openLink(out.url); } else { window.location.href = out.url; }
+        } else {
+          alert('Could not create checkout');
+        }
+      }catch(e){
+        console.error(e); alert('Checkout error');
+      }
+    }
+
+    // === EVENTS ===
+    $('#q').addEventListener('input', e=>{ state.q = e.target.value; renderProducts(); });
+    $('#cartBtn').onclick = ()=> $('#cartList').style.display = ($('#cartList').style.display==='block'?'none':'block');
+    $('#toggleCart').onclick = ()=> $('#cartBtn').click();
+    $('#checkout').onclick = checkout;
+
+    // Init
+    loadCart();
+    renderFilters();
+    renderProducts();
+    updateCartUI();
+  </script>
+</body>
+</html>
